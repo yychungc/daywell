@@ -31,7 +31,17 @@
     .brand { display: flex; align-items: center; gap: 10px; font-size: 19px; font-weight: 750; letter-spacing: -.6px; }
     .brand-mark { display: grid; width: 34px; height: 34px; place-items: center; border-radius: 12px; color: white; background: var(--green); font-size: 17px; }
     .date-label { color: var(--muted); font-size: 13px; }
-    .avatar { display: grid; width: 36px; height: 36px; place-items: center; border: 1px solid #dfe6db; border-radius: 50%; color: var(--green); background: var(--green-soft); font-size: 13px; font-weight: 700; }
+    .avatar { display: grid; width: 36px; height: 36px; place-items: center; padding: 0; border: 1px solid #dfe6db; border-radius: 50%; color: var(--green); background: var(--green-soft); font-family: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+    .avatar:hover { background: #dceadd; }
+    .avatar:focus-visible { outline: 3px solid rgb(48 107 80 / 28%); outline-offset: 2px; }
+    .profile-dialog { width: min(390px, calc(100% - 32px)); padding: 24px; border: 1px solid var(--line); border-radius: 16px; color: var(--ink); box-shadow: 0 18px 60px rgb(30 48 41 / 18%); }
+    .profile-dialog::backdrop { background: rgb(25 39 32 / 38%); }
+    .profile-dialog h2 { margin: 0; font-size: 20px; letter-spacing: -.5px; }
+    .profile-dialog p { margin: 7px 0 18px; color: var(--muted); font-size: 13px; }
+    .profile-dialog .field { margin-bottom: 16px; }
+    .profile-actions { display: flex; justify-content: flex-end; gap: 8px; }
+    .profile-actions button { min-height: 36px; padding: 0 13px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: white; font-size: 12px; font-weight: 600; }
+    .profile-actions .submit { width: auto; padding: 0 15px; border: 0; color: white; background: var(--green); }
     .top-right { display: flex; align-items: center; gap: 16px; }
     h1 { margin: 0; font-size: clamp(28px, 4vw, 39px); letter-spacing: -1.8px; line-height: 1.1; }
     .intro { margin: 9px 0 24px; color: var(--muted); font-size: 14px; }
@@ -151,7 +161,7 @@
   <main class="app">
     <header class="topbar">
       <div class="brand"><span class="brand-mark" aria-hidden="true">✳</span> daywell</div>
-      <div class="top-right"><span class="date-label" id="today-label"></span><span class="avatar" aria-label="Your profile">Y</span></div>
+      <div class="top-right"><span class="date-label" id="today-label"></span><button class="avatar" id="profile-button" type="button" aria-label="Set your display name" title="Set your display name">?</button></div>
     </header>
 
     <section aria-labelledby="greeting">
@@ -251,6 +261,20 @@
       <div class="card history-list" id="history-list" aria-live="polite"></div>
     </section>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <dialog class="profile-dialog" id="profile-dialog" aria-labelledby="profile-title">
+      <form id="profile-form">
+        <h2 id="profile-title">Your display name</h2>
+        <p>This name and its initial are saved only in this browser.</p>
+        <div class="field">
+          <label for="profile-name">Name</label>
+          <input id="profile-name" type="text" maxlength="40" autocomplete="name" placeholder="Enter your name" required>
+        </div>
+        <div class="profile-actions">
+          <button type="button" id="profile-cancel">Cancel</button>
+          <button class="submit" type="submit">Save name</button>
+        </div>
+      </form>
+    </dialog>
   </main>
 
   <script>
@@ -261,8 +285,10 @@
       const WATER_GOAL = 2000;
       const EXERCISE_GOAL = 300;
       const CALORIE_REFERENCE = 2000;
+      const PROFILE_STORAGE_KEY = "daywell.profile-name.v1";
       const $ = (selector) => document.querySelector(selector);
       let records = loadRecords();
+      let profileName = loadProfileName();
       let chartMetric = "calories";
       let toastTimer;
 
@@ -290,6 +316,24 @@
           showToast("Saved records could not be loaded. Check browser storage settings.");
           return [];
         }
+      }
+
+      function loadProfileName() {
+        try {
+          return (localStorage.getItem(PROFILE_STORAGE_KEY) || "").trim().slice(0, 40);
+        } catch (error) {
+          console.error("Could not load Daywell profile name.", error);
+          showToast("Your display name could not be loaded from browser storage.");
+          return "";
+        }
+      }
+
+      function renderProfile() {
+        const button = $("#profile-button");
+        button.textContent = profileName ? Array.from(profileName)[0].toLocaleUpperCase() : "?";
+        const label = profileName ? `Edit display name (${profileName})` : "Set your display name";
+        button.setAttribute("aria-label", label);
+        button.title = label;
       }
 
       function saveRecords() {
@@ -447,6 +491,7 @@
       }
 
       function render() {
+        renderProfile();
         renderOverview();
         renderHistory();
         renderChart();
@@ -458,6 +503,36 @@
           "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;"
         })[character]);
       }
+
+      $("#profile-button").addEventListener("click", () => {
+        $("#profile-name").value = profileName;
+        $("#profile-dialog").showModal();
+        $("#profile-name").focus();
+      });
+
+      $("#profile-cancel").addEventListener("click", () => $("#profile-dialog").close());
+
+      $("#profile-form").addEventListener("submit", (event) => {
+        event.preventDefault();
+        const name = $("#profile-name").value.trim().slice(0, 40);
+        if (!name) {
+          $("#profile-name").setCustomValidity("Please enter your name.");
+          $("#profile-name").reportValidity();
+          return;
+        }
+        try {
+          localStorage.setItem(PROFILE_STORAGE_KEY, name);
+          profileName = name;
+          renderProfile();
+          $("#profile-dialog").close();
+          showToast(`Display name set to ${name}.`);
+        } catch (error) {
+          console.error("Could not save Daywell profile name.", error);
+          showToast("Could not save your name. Browser storage may be unavailable.");
+        }
+      });
+
+      $("#profile-name").addEventListener("input", (event) => event.currentTarget.setCustomValidity(""));
 
       $("#water-form").addEventListener("submit", (event) => {
         event.preventDefault();
